@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyberdelics Etymology Explorer</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Space+Mono:wght@400;700&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Space Mono', monospace;
+            background: #0a0a0f;  /* ADJUST: Background color of entire page */
+            color: #ffffff;
+            overflow-x: hidden;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #container {
+            width: 100%;
+            max-width: 1200px;  /* ADJUST: Maximum width of entire content (800-1400px) */
+            padding: 20px;  /* ADJUST: Padding around content (10-40px) */
+        }
+        
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2.5rem;  /* ADJUST: Title size (1.5rem - 3rem) */
+            text-align: center;
+            margin-bottom: 10px;  /* ADJUST: Space below title (5-20px) */
+            background: linear-gradient(135deg, #00D9FF 0%, #9D4EDD 50%, #FF006E 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-weight: 900;
+            letter-spacing: 2px;  /* ADJUST: Space between letters (0-5px) */
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #888;  /* ADJUST: Subtitle text color */
+            margin-bottom: 15px;  /* ADJUST: Space below subtitle (10-30px) - affects tightness */
+            font-size: 0.9rem;  /* ADJUST: Subtitle text size (0.7rem - 1.2rem) */
+        }
+        
+        #viz-container {
+            position: relative;
+            width: 100%;
+            height: 320px;  /* ADJUST: Height of visualization canvas (250-500px) - MUST MATCH JS 'height' variable */
+            margin: 0 auto;
+        }
+        
+        svg {
+            width: 100%;
+            height: 100%;
+        }
+        
+        .circle {
+            cursor: grab;
+            transition: filter 0.3s ease;
+        }
+        
+        .circle:hover {
+            filter: brightness(1.3);  /* ADJUST: How bright circles get on hover (1.0-2.0) */
+        }
+        
+        .circle:active {
+            cursor: grabbing;
+        }
+        
+        .etymology-floating {
+            font-family: 'Space Mono', monospace;
+            font-size: 12px;  /* ADJUST: Text size in floating etymology boxes (10-14px) */
+            pointer-events: none;
+        }
+        
+        .etymology-floating-bg {
+            fill: rgba(20, 20, 30, 0.95);  /* ADJUST: Background color/opacity of etymology boxes */
+            stroke-width: 2;  /* ADJUST: Border thickness of etymology boxes (1-4px) */
+            rx: 8;  /* ADJUST: Corner roundness of etymology boxes (0-15px) */
+            ry: 8;
+        }
+        
+        .etymology-floating.cyber .etymology-floating-bg {
+            stroke: #00D9FF;  /* ADJUST: Border color of CYBER etymology box */
+        }
+        
+        .etymology-floating.psychedelic .etymology-floating-bg {
+            stroke: #9D4EDD;  /* ADJUST: Border color of PSYCHEDELIC etymology box */
+        }
+        
+        .etymology-floating-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 16px;  /* ADJUST: Size of "CYBER" and "PSYCHEDELIC" titles in boxes (12-20px) */
+            font-weight: 700;
+        }
+        
+        .etymology-floating-text {
+            font-size: 11px;  /* ADJUST: Size of etymology details text (9-13px) */
+            line-height: 1.4;
+        }
+        
+        .circle-label {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 24px;  /* ADJUST: Size of "CYBER" and "PSYCHEDELIC" labels on circles (18-32px) */
+            font-weight: 700;
+            text-anchor: middle;
+            pointer-events: none;
+            letter-spacing: 3px;  /* ADJUST: Space between letters in circle labels (1-5px) */
+        }
+        
+        .particle {
+            pointer-events: none;
+        }
+        
+        .glow {
+            filter: url(#glow);
+        }
+        
+        #info-panel {
+            background: rgba(20, 20, 30, 0.9);  /* ADJUST: Background color/opacity of merged info panel */
+            border: 2px solid #FF006E;  /* ADJUST: Border color and thickness of info panel */
+            border-radius: 12px;  /* ADJUST: Corner roundness of info panel (0-20px) */
+            padding: 30px;  /* ADJUST: Inner spacing of info panel (20-40px) */
+            margin-top: 15px;  /* ADJUST: Space above info panel (10-30px) - affects tightness */
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(255, 0, 110, 0.5);
+        }
+        
+        .etymology-box {
+            margin-bottom: 0;
+            padding: 0;
+            border: none;
+        }
+        
+        .etymology-box.merged {
+            background: linear-gradient(135deg, rgba(0, 217, 255, 0.1) 0%, rgba(157, 78, 221, 0.1) 50%, rgba(255, 0, 110, 0.1) 100%);
+            color: #ffffff;
+        }
+        
+        .etymology-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.5rem;  /* ADJUST: Size of "CYBERDELICS" title in info panel (1.2rem - 2rem) */
+            margin-bottom: 10px;
+            font-weight: 700;
+            letter-spacing: 2px;
+        }
+        
+        .etymology-greek {
+            font-size: 1.2rem;  /* ADJUST: Size of Greek etymology text (1rem - 1.5rem) */
+            margin: 8px 0;
+            opacity: 0.9;
+        }
+        
+        .etymology-meaning {
+            color: #aaa;  /* ADJUST: Color of meaning/definition text */
+            margin: 5px 0;
+            line-height: 1.6;
+        }
+        
+        .etymology-concept {
+            margin-top: 10px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        #controls {
+            text-align: center;
+            margin: 15px 0;  /* ADJUST: Space above/below slider controls (10-30px) - affects tightness */
+        }
+        
+        #merge-slider {
+            width: 80%;  /* ADJUST: Width of slider as percentage (60-100%) */
+            max-width: 500px;  /* ADJUST: Maximum slider width in pixels (300-700px) */
+            height: 8px;  /* ADJUST: Thickness of slider track (4-12px) */
+            border-radius: 4px;
+            background: linear-gradient(to right, #00D9FF 0%, #9D4EDD 50%, #FF006E 100%);
+            outline: none;
+            -webkit-appearance: none;
+            cursor: pointer;
+        }
+        
+        #merge-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 24px;  /* ADJUST: Size of slider handle (16-32px) */
+            height: 24px;
+            border-radius: 50%;
+            background: #ffffff;  /* ADJUST: Color of slider handle */
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.8);
+        }
+        
+        #merge-slider::-moz-range-thumb {
+            width: 24px;  /* ADJUST: Size of slider handle (16-32px) */
+            height: 24px;
+            border-radius: 50%;
+            background: #ffffff;  /* ADJUST: Color of slider handle */
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.8);
+            border: none;
+        }
+        
+        .slider-label {
+            margin-top: 15px;  /* ADJUST: Space above slider label (10-20px) */
+            font-size: 0.9rem;  /* ADJUST: Size of slider label text (0.7rem - 1.1rem) */
+            color: #888;
+            font-family: 'Orbitron', sans-serif;
+        }
+        
+        #progress-indicator {
+            margin-top: 20px;  /* ADJUST: Space above progress text (15-30px) */
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;  /* ADJUST: Size of progress indicator text (1rem - 1.5rem) */
+            color: #00D9FF;
+            min-height: 30px;
+        }
+        
+        .sacred-geometry {
+            opacity: 0;
+            transition: opacity 0.5s ease;  /* ADJUST: Speed of vesica piscis fade (0.3s - 1s) */
+            pointer-events: none;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 0.6; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.05); }  /* ADJUST: Max scale during pulse (1.02 - 1.1) */
+        }
+        
+        .pulsing {
+            animation: pulse 2s ease-in-out infinite;  /* ADJUST: Speed of pulsing animation (1s - 3s) */
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }  /* ADJUST: Distance of floating movement (5-20px) */
+        }
+        
+        .floating {
+            animation: float 3s ease-in-out infinite;  /* ADJUST: Speed of floating animation (2s - 5s) */
+        }
+        
+        /* MOBILE RESPONSIVE SETTINGS */
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 1.8rem;  /* ADJUST: Title size on mobile (1.5rem - 2.2rem) */
+            }
+            
+            #viz-container {
+                height: 280px;  /* ADJUST: Canvas height on mobile (220-350px) */
+            }
+            
+            .circle-label {
+                font-size: 18px;  /* ADJUST: Circle label size on mobile (14-24px) */
+            }
+            
+            .etymology-box {
+                padding: 15px;  /* ADJUST: Info panel padding on mobile (10-20px) */
+            }
+            
+            .etymology-title {
+                font-size: 1.2rem;  /* ADJUST: Title size in info panel on mobile (1rem - 1.5rem) */
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <h1>CYBERDELICS ETYMOLOGY</h1>
+        <p class="subtitle">Drag the circles together or use the slider to explore the fusion of meaning</p>
+        
+        <div id="viz-container">
+            <svg id="etymology-viz"></svg>
+        </div>
+        
+        <div id="controls">
+            <input type="range" id="merge-slider" min="0" max="100" value="0" />
+            <div class="slider-label">← Separated | Unified →</div>
+            <div id="progress-indicator"></div>
+        </div>
+        
+        <div id="info-panel" style="opacity: 0; transform: translateY(20px); transition: all 0.5s ease;">
+            <div class="etymology-box merged active">
+                <div class="etymology-title">CYBERDELICS</div>
+                <div class="etymology-greek">cyber + psychedelic = cyberdelics</div>
+                <div class="etymology-meaning" style="font-size: 1.1rem; margin: 15px 0;">
+                    The art and science of using technology to guide consciousness into expanded states of awareness
+                </div>
+                <div class="etymology-meaning">
+                    <strong>Key Synthesis:</strong><br>
+                    • Navigation (cyber) of Consciousness (psychedelic)<br>
+                    • Technological tools for inner exploration<br>
+                    • Precision guidance for transformative experiences
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ═══════════════════════════════════════════════════════════════
+           MAIN CONFIGURATION - ADJUST THESE FOR VISUAL LAYOUT
+           ═══════════════════════════════════════════════════════════════ */
+        
+        const width = document.getElementById('viz-container').clientWidth;
+        
+        const height = 320;  
+        /* ADJUST: Total canvas height (250-500px)
+           CRITICAL: MUST MATCH the CSS #viz-container height above!
+           Lower = more compact, Higher = more spacious */
+        
+        const circleRadius = 70;  
+        /* ADJUST: Size of the circles (50-100px)
+           Smaller = more compact, Larger = more dramatic
+           Note: If you change this, you may need to adjust centerY */
+        
+        const maxDistance = width * 0.45;  
+        /* ADJUST: Maximum separation between circles (0.3 - 0.6)
+           0.3 = circles stay very close
+           0.6 = circles can spread far apart
+           Current: 0.45 is balanced */
+        
+        const centerY = 160;  
+        /* ADJUST: Vertical position of circles (100-250px)
+           IMPORTANT: Should be roughly height/2 for centering
+           Must be > circleRadius to avoid cutting off top
+           Must be < (height - circleRadius) to avoid cutting off bottom */
+        
+        const initialCyberX = 0.38;  
+        /* ADJUST: Starting horizontal position of CYBER circle (0.3 - 0.45)
+           Lower = starts further left
+           Higher = starts closer to center
+           Current: 0.38 = starts fairly close to center */
+        
+        const initialPsychX = 0.62;  
+        /* ADJUST: Starting horizontal position of PSYCHEDELIC circle (0.55 - 0.7)
+           Lower = starts closer to center
+           Higher = starts further right
+           Current: 0.62 = starts fairly close to center */
+        
+        const particleCount = 20;  
+        /* ADJUST: Number of particles orbiting each circle (10-40)
+           More = busier animation, Fewer = cleaner look */
+        
+        const particleDistance = 20;  
+        /* ADJUST: How far particles orbit from circle edge (10-40px)
+           Smaller = particles closer to circle
+           Larger = particles orbit further out */
+        
+        const particleSize = 2;  
+        /* ADJUST: Size of individual particles (1-4px)
+           Smaller = more subtle, Larger = more visible */
+        
+        const particleOpacity = 0.6;  
+        /* ADJUST: Transparency of particles (0.3 - 1.0)
+           Lower = more transparent, Higher = more solid */
+        
+        const labelFadeThreshold = 0.8;  
+        /* ADJUST: When labels start fading (0.6 - 0.9)
+           0.6 = labels fade earlier (when circles are still apart)
+           0.9 = labels fade later (when circles are very close)
+           Current: 0.8 = balanced timing */
+        
+        const etymologyBoxOffset = 120;  
+        /* ADJUST: Distance of etymology boxes from circle edge (80-150px)
+           Smaller = boxes closer to circles
+           Larger = boxes further from circles
+           Note: Boxes may go off-screen if too large */
+        
+        const cyberBoxWidth = 200;  
+        /* ADJUST: Width of CYBER etymology box (150-250px) */
+        
+        const cyberBoxHeight = 160;  
+        /* ADJUST: Height of CYBER etymology box (120-200px) */
+        
+        const particleAnimationSpeed = 0.01;  
+        /* ADJUST: Speed of particle rotation (0.005 - 0.02)
+           Smaller = slower rotation
+           Larger = faster rotation */
+        
+        const vesicaPiscisOpacity = 0.6;  
+        /* ADJUST: Maximum opacity of vesica piscis overlay (0.3 - 0.9)
+           Lower = more subtle, Higher = more prominent */
+        
+        /* ═══════════════════════════════════════════════════════════════
+           COLOR CONFIGURATION - ADJUST THESE FOR COLOR SCHEME
+           ═══════════════════════════════════════════════════════════════ */
+        
+        const cyberColor1 = '#00FFFF';  // ADJUST: CYBER circle inner glow color
+        const cyberColor2 = '#00D9FF';  // ADJUST: CYBER circle outer color
+        const cyberLabelColor = '#00D9FF';  // ADJUST: CYBER text color
+        const cyberParticleColor = '#00D9FF';  // ADJUST: CYBER particle color
+        
+        const psychColor1 = '#FF006E';  // ADJUST: PSYCHEDELIC circle inner glow color
+        const psychColor2 = '#9D4EDD';  // ADJUST: PSYCHEDELIC circle outer color
+        const psychLabelColor = '#9D4EDD';  // ADJUST: PSYCHEDELIC text color
+        const psychParticleColor = '#9D4EDD';  // ADJUST: PSYCHEDELIC particle color
+        
+        const mergedColor1 = '#FFD700';  // ADJUST: Merged vesica piscis center color (gold)
+        const mergedColor2 = '#FF006E';  // ADJUST: Merged vesica piscis middle color (pink)
+        const mergedColor3 = '#9D4EDD';  // ADJUST: Merged vesica piscis outer color (purple)
+        const mergedLabelColor = '#FFD700';  // ADJUST: CYBERDELICS label color
+        
+        /* ═══════════════════════════════════════════════════════════════
+           END OF MAIN CONFIGURATION
+           (Below this are technical implementation details)
+           ═══════════════════════════════════════════════════════════════ */
+        
+        // Set up SVG
+        const svg = d3.select('#etymology-viz')
+            .attr('viewBox', `0 0 ${width} ${height}`);
+        
+        // Add glow filter
+        const defs = svg.append('defs');
+        const filter = defs.append('filter')
+            .attr('id', 'glow')
+            .attr('x', '-50%')
+            .attr('y', '-50%')
+            .attr('width', '200%')
+            .attr('height', '200%');
+        
+        filter.append('feGaussianBlur')
+            .attr('stdDeviation', '8')  // ADJUST: Intensity of glow effect (4-12)
+            .attr('result', 'coloredBlur');
+        
+        const feMerge = filter.append('feMerge');
+        feMerge.append('feMergeNode').attr('in', 'coloredBlur');
+        feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
+        
+        // Add gradient definitions
+        const cyberGradient = defs.append('radialGradient')
+            .attr('id', 'cyberGradient');
+        cyberGradient.append('stop')
+            .attr('offset', '0%')
+            .attr('stop-color', cyberColor1)
+            .attr('stop-opacity', 0.8);  // ADJUST: Opacity of center glow (0.5-1.0)
+        cyberGradient.append('stop')
+            .attr('offset', '100%')
+            .attr('stop-color', cyberColor2)
+            .attr('stop-opacity', 0.3);  // ADJUST: Opacity of outer edge (0.2-0.5)
+        
+        const psychedelicGradient = defs.append('radialGradient')
+            .attr('id', 'psychedelicGradient');
+        psychedelicGradient.append('stop')
+            .attr('offset', '0%')
+            .attr('stop-color', psychColor1)
+            .attr('stop-opacity', 0.8);  // ADJUST: Opacity of center glow (0.5-1.0)
+        psychedelicGradient.append('stop')
+            .attr('offset', '100%')
+            .attr('stop-color', psychColor2)
+            .attr('stop-opacity', 0.3);  // ADJUST: Opacity of outer edge (0.2-0.5)
+        
+        const mergedGradient = defs.append('radialGradient')
+            .attr('id', 'mergedGradient');
+        mergedGradient.append('stop')
+            .attr('offset', '0%')
+            .attr('stop-color', mergedColor1)
+            .attr('stop-opacity', 0.9);
+        mergedGradient.append('stop')
+            .attr('offset', '50%')
+            .attr('stop-color', mergedColor2)
+            .attr('stop-opacity', 0.6);
+        mergedGradient.append('stop')
+            .attr('offset', '100%')
+            .attr('stop-color', mergedColor3)
+            .attr('stop-opacity', 0.3);
+        
+        // Create particle system
+        const particlesGroup = svg.append('g').attr('class', 'particles');
+        
+        function createParticles(x, y, color, count = particleCount) {
+            const particles = [];
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count;
+                const distance = circleRadius + particleDistance;
+                particles.push({
+                    x: x + Math.cos(angle) * distance,
+                    y: y + Math.sin(angle) * distance,
+                    angle: angle,
+                    color: color
+                });
+            }
+            return particles;
+        }
+        
+        // Create sacred geometry patterns
+        const geometryGroup = svg.append('g').attr('class', 'sacred-geometry');
+        
+        function createVesicaPiscis(x1, y1, x2, y2, r) {
+            const path = d3.path();
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance < r * 2) {
+                const angle = Math.atan2(dy, dx);
+                const h = Math.sqrt(r * r - (distance / 2) * (distance / 2));
+                
+                const mx = (x1 + x2) / 2;
+                const my = (y1 + y2) / 2;
+                
+                const px = mx + h * Math.cos(angle + Math.PI / 2);
+                const py = my + h * Math.sin(angle + Math.PI / 2);
+                
+                const qx = mx + h * Math.cos(angle - Math.PI / 2);
+                const qy = my + h * Math.sin(angle - Math.PI / 2);
+                
+                path.moveTo(px, py);
+                path.arc(x1, y1, r, angle + Math.PI / 2, angle - Math.PI / 2);
+                path.arc(x2, y2, r, angle - Math.PI / 2, angle + Math.PI / 2);
+                path.closePath();
+                
+                return path.toString();
+            }
+            return '';
+        }
+        
+        // Initial positions
+        let cyberPos = { x: width * initialCyberX, y: centerY };
+        let psychedelicPos = { x: width * initialPsychX, y: centerY };
+        
+        // Create circles
+        const cyberGroup = svg.append('g').attr('class', 'circle cyber-circle');
+        const cyberCircle = cyberGroup.append('circle')
+            .attr('r', circleRadius)
+            .attr('fill', 'url(#cyberGradient)')
+            .attr('class', 'glow pulsing');
+        
+        const cyberLabel = cyberGroup.append('text')
+            .attr('class', 'circle-label')
+            .attr('fill', cyberLabelColor)
+            .attr('dy', '0.35em')
+            .text('CYBER');
+        
+        const psychedelicGroup = svg.append('g').attr('class', 'circle psychedelic-circle');
+        const psychedelicCircle = psychedelicGroup.append('circle')
+            .attr('r', circleRadius)
+            .attr('fill', 'url(#psychedelicGradient)')
+            .attr('class', 'glow pulsing');
+        
+        const psychedelicLabel = psychedelicGroup.append('text')
+            .attr('class', 'circle-label')
+            .attr('fill', psychLabelColor)
+            .attr('dy', '0.35em')
+            .text('PSYCHEDELIC');
+        
+        // Create merged label (initially hidden)
+        const mergedLabel = svg.append('text')
+            .attr('class', 'circle-label')
+            .attr('fill', mergedLabelColor)
+            .attr('dy', '0.35em')
+            .style('font-size', '32px')  // ADJUST: Size of "CYBERDELICS" merged label (24-40px)
+            .style('letter-spacing', '4px')  // ADJUST: Letter spacing (2-6px)
+            .style('opacity', 0)
+            .style('text-shadow', '0 0 20px rgba(255, 215, 0, 0.8)')  // ADJUST: Glow around merged label
+            .text('CYBERDELICS');
+        
+        // Create floating etymology boxes
+        const cyberEtymologyGroup = svg.append('g')
+            .attr('class', 'etymology-floating cyber')
+            .style('opacity', 1);
+        
+        // Cyber etymology box
+        cyberEtymologyGroup.append('rect')
+            .attr('class', 'etymology-floating-bg')
+            .attr('width', cyberBoxWidth)
+            .attr('height', cyberBoxHeight);
+        
+        cyberEtymologyGroup.append('text')
+            .attr('class', 'etymology-floating-title')
+            .attr('x', 10)
+            .attr('y', 25)
+            .attr('fill', cyberLabelColor)
+            .text('CYBER');
+        
+        const cyberTexts = [
+            { y: 45, text: 'κυβερνητικός', style: 'italic' },
+            { y: 60, text: '(kybernētikós)' },
+            { y: 80, text: 'Greek: "of or for' },
+            { y: 95, text: 'steering, governance"' },
+            { y: 115, text: 'Modern: "relating to' },
+            { y: 130, text: 'computers, IT"' },
+            { y: 150, text: '→ Control • Navigation', style: 'bold' }
+        ];
+        // ADJUST: Edit cyberTexts array above to change etymology box content
+        // Each object has: y position, text content, optional style
+        
+        cyberTexts.forEach(t => {
+            const textEl = cyberEtymologyGroup.append('text')
+                .attr('class', 'etymology-floating-text')
+                .attr('x', 10)
+                .attr('y', t.y)
+                .attr('fill', cyberLabelColor)
+                .text(t.text);
+            if (t.style === 'italic') textEl.style('font-style', 'italic');
+            if (t.style === 'bold') textEl.style('font-weight', 'bold');
+        });
+        
+        // Psychedelic etymology box
+        const psychedelicEtymologyGroup = svg.append('g')
+            .attr('class', 'etymology-floating psychedelic')
+            .style('opacity', 1);
+        
+        const psychBoxWidth = 200;  // ADJUST: Width of PSYCHEDELIC box (150-250px)
+        const psychBoxHeight = 160;  // ADJUST: Height of PSYCHEDELIC box (120-200px)
+        psychedelicEtymologyGroup.append('rect')
+            .attr('class', 'etymology-floating-bg')
+            .attr('width', psychBoxWidth)
+            .attr('height', psychBoxHeight);
+        
+        psychedelicEtymologyGroup.append('text')
+            .attr('class', 'etymology-floating-title')
+            .attr('x', 10)
+            .attr('y', 25)
+            .attr('fill', psychLabelColor)
+            .text('PSYCHEDELIC');
+        
+        const psychTexts = [
+            { y: 45, text: 'ψυχή + δῆλος', style: 'italic' },
+            { y: 60, text: '(psychē + dēlos)' },
+            { y: 80, text: 'Greek: "soul/mind"' },
+            { y: 95, text: '+ "manifest/visible"' },
+            { y: 115, text: 'Translation:' },
+            { y: 130, text: '"mind-manifesting"' },
+            { y: 150, text: '→ Consciousness', style: 'bold' }
+        ];
+        // ADJUST: Edit psychTexts array above to change etymology box content
+        
+        psychTexts.forEach(t => {
+            const textEl = psychedelicEtymologyGroup.append('text')
+                .attr('class', 'etymology-floating-text')
+                .attr('x', 10)
+                .attr('y', t.y)
+                .attr('fill', psychLabelColor)
+                .text(t.text);
+            if (t.style === 'italic') textEl.style('font-style', 'italic');
+            if (t.style === 'bold') textEl.style('font-weight', 'bold');
+        });
+        
+        // Vesica Piscis overlay
+        const vesicaPath = geometryGroup.append('path')
+            .attr('fill', 'url(#mergedGradient)')
+            .attr('opacity', 0);
+        
+        // Particles
+        let cyberParticles = createParticles(cyberPos.x, cyberPos.y, cyberParticleColor);
+        let psychedelicParticles = createParticles(psychedelicPos.x, psychedelicPos.y, psychParticleColor);
+        
+        function updateParticles() {
+            const allParticles = [...cyberParticles, ...psychedelicParticles];
+            
+            const particles = particlesGroup.selectAll('circle')
+                .data(allParticles);
+            
+            particles.enter()
+                .append('circle')
+                .attr('class', 'particle')
+                .attr('r', particleSize)
+                .merge(particles)
+                .attr('cx', d => d.x)
+                .attr('cy', d => d.y)
+                .attr('fill', d => d.color)
+                .attr('opacity', particleOpacity);
+            
+            particles.exit().remove();
+        }
+        
+        function updateVisualization(mergeProgress) {
+            // Calculate positions based on merge progress
+            const distance = maxDistance * (1 - mergeProgress);
+            const centerX = width / 2;
+            
+            cyberPos.x = centerX - distance / 2;
+            cyberPos.y = centerY;
+            psychedelicPos.x = centerX + distance / 2;
+            psychedelicPos.y = centerY;
+            
+            // Update circle positions
+            cyberGroup.attr('transform', `translate(${cyberPos.x}, ${cyberPos.y})`);
+            psychedelicGroup.attr('transform', `translate(${psychedelicPos.x}, ${psychedelicPos.y})`);
+            
+            // Update etymology box positions
+            cyberEtymologyGroup.attr('transform', `translate(${cyberPos.x - circleRadius - etymologyBoxOffset - cyberBoxWidth}, ${cyberPos.y - 80})`);
+            psychedelicEtymologyGroup.attr('transform', `translate(${psychedelicPos.x + circleRadius + etymologyBoxOffset}, ${psychedelicPos.y - 80})`);
+            
+            // Update label visibility based on merge progress
+            const labelOpacity = Math.max(0, Math.min(1, (1 - (mergeProgress - labelFadeThreshold) / (1 - labelFadeThreshold))));
+            const mergedLabelOpacity = Math.max(0, Math.min(1, (mergeProgress - labelFadeThreshold) / (1 - labelFadeThreshold)));
+            
+            cyberLabel.style('opacity', labelOpacity);
+            psychedelicLabel.style('opacity', labelOpacity);
+            cyberEtymologyGroup.style('opacity', labelOpacity);
+            psychedelicEtymologyGroup.style('opacity', labelOpacity);
+            
+            mergedLabel
+                .attr('x', centerX)
+                .attr('y', centerY)
+                .style('opacity', mergedLabelOpacity);
+            
+            // Show merged info panel when fully merged
+            const infoPanel = document.getElementById('info-panel');
+            if (mergeProgress > 0.8) {
+                infoPanel.style.opacity = mergedLabelOpacity;
+                infoPanel.style.transform = `translateY(${20 * (1 - mergedLabelOpacity)}px)`;
+            } else {
+                infoPanel.style.opacity = 0;
+                infoPanel.style.transform = 'translateY(20px)';
+            }
+            
+            // Update particles
+            cyberParticles = createParticles(cyberPos.x, cyberPos.y, cyberParticleColor);
+            psychedelicParticles = createParticles(psychedelicPos.x, psychedelicPos.y, psychParticleColor);
+            updateParticles();
+            
+            // Update vesica piscis
+            const vesicaPathData = createVesicaPiscis(
+                cyberPos.x, cyberPos.y,
+                psychedelicPos.x, psychedelicPos.y,
+                circleRadius
+            );
+            
+            vesicaPath
+                .attr('d', vesicaPathData)
+                .attr('opacity', mergeProgress * vesicaPiscisOpacity);
+            
+            geometryGroup.attr('opacity', mergeProgress);
+            
+            // Update progress indicator
+            const progressIndicator = document.getElementById('progress-indicator');
+            
+            if (mergeProgress < 0.3) {
+                progressIndicator.textContent = 'Separated: Two distinct concepts';
+                progressIndicator.style.color = cyberLabelColor;
+            } else if (mergeProgress < 0.7) {
+                progressIndicator.textContent = 'Merging: Concepts beginning to overlap';
+                progressIndicator.style.color = psychLabelColor;
+            } else if (mergeProgress < 0.95) {
+                progressIndicator.textContent = 'Fusing: Creating new synthesis';
+                progressIndicator.style.color = mergedColor2;
+            } else {
+                progressIndicator.textContent = '✨ UNIFIED: Cyberdelics revealed!';
+                progressIndicator.style.color = mergedLabelColor;
+            }
+            // ADJUST: Edit text content above to change progress messages
+            
+            // Pulse effect at full merge
+            if (mergeProgress > 0.95) {
+                cyberCircle.classed('pulsing', true);
+                psychedelicCircle.classed('pulsing', true);
+            } else {
+                cyberCircle.classed('pulsing', false);
+                psychedelicCircle.classed('pulsing', false);
+            }
+        }
+        
+        // Slider control
+        const slider = document.getElementById('merge-slider');
+        slider.addEventListener('input', (e) => {
+            const progress = e.target.value / 100;
+            updateVisualization(progress);
+        });
+        
+        // Drag behavior for circles
+        const drag = d3.drag()
+            .on('drag', function(event) {
+                const isLeft = d3.select(this).classed('cyber-circle');
+                const centerX = width / 2;
+                
+                if (isLeft) {
+                    cyberPos.x = Math.min(event.x, centerX);
+                } else {
+                    psychedelicPos.x = Math.max(event.x, centerX);
+                }
+                
+                const distance = Math.abs(psychedelicPos.x - cyberPos.x);
+                const progress = 1 - (distance / maxDistance);
+                const clampedProgress = Math.max(0, Math.min(1, progress));
+                
+                slider.value = clampedProgress * 100;
+                updateVisualization(clampedProgress);
+            });
+        
+        cyberGroup.call(drag);
+        psychedelicGroup.call(drag);
+        
+        // Initialize
+        updateVisualization(0);
+        
+        // Animate particles
+        function animateParticles() {
+            cyberParticles.forEach((p, i) => {
+                p.angle += particleAnimationSpeed;
+                p.x = cyberPos.x + Math.cos(p.angle) * (circleRadius + particleDistance);
+                p.y = cyberPos.y + Math.sin(p.angle) * (circleRadius + particleDistance);
+            });
+            
+            psychedelicParticles.forEach((p, i) => {
+                p.angle -= particleAnimationSpeed;
+                p.x = psychedelicPos.x + Math.cos(p.angle) * (circleRadius + particleDistance);
+                p.y = psychedelicPos.y + Math.sin(p.angle) * (circleRadius + particleDistance);
+            });
+            
+            updateParticles();
+            requestAnimationFrame(animateParticles);
+        }
+        
+        animateParticles();
+        
+        // Responsive handling
+        window.addEventListener('resize', () => {
+            const newWidth = document.getElementById('viz-container').clientWidth;
+            svg.attr('viewBox', `0 0 ${newWidth} ${height}`);
+        });
+    </script>
+</body>
+</html>
